@@ -1,269 +1,118 @@
 """
-Inference script for single image prediction and analysis.
+Simple inference script for single image prediction.
 """
 
-import sys
-from pathlib import Path
-from typing import Tuple, Dict
 import argparse
-
+import os
+import torch
 import cv2
 import numpy as np
-import torch
-import albumentations as A
-from albumentations.pytorch import ToTensorV2
+from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-
-from config import (
-    IMAGE_SIZE, BEST_MODEL_PATH, SPINE_CONDITIONS,
-    NUM_CONDITIONS, NUM_CLASSES_PER_CONDITION
-)
-from model import LumbarSpineClassifier, GradCAMVisualizer
-from utils import get_device, load_checkpoint, set_seed
+from config import *
+from model import LumbarSpineClassifier
+from utils import get_device, set_seed
 
 
 class Predictor:
-    """Single image predictor."""
+    """Simple predictor for lumbar spine classification."""
     
-    def __init__(
-        self,
-        model_path: str = BEST_MODEL_PATH,
-        device: Optional[torch.device] = None
-    ) -> None:
+    def __init__(self, model_path: str, device=None):
         """
         Initialize predictor.
         
         Args:
             model_path: Path to trained model
-            device: Device to use
+            device: Device (auto-detected if None)
         """
         self.device = device or get_device()
         
         # Load model
         self.model = LumbarSpineClassifier(
-            num_conditions=NUM_CONDITIONS,
-            num_classes_per_condition=NUM_CLASSES_PER_CONDITION
+            backbone_name=MODEL_NAME,
+            num_classes=NUM_CLASSES,
+            pretrained=False
         )
-        
-        # Load checkpoint
-        try:
-            checkpoint = torch.load(model_path, map_location=self.device)
-            self.model.load_state_dict(checkpoint["model_state_dict"])
-            print(f"✓ Model loaded from {model_path}")
-        except Exception as e:
-            print(f"⚠ Could not load checkpoint: {e}")
-            print("  Using randomly initialized model for demo")
-        
-        self.model.to(self.device)
+        self.model.load_state_dict(torch.load(model_path, map_location=self.device))
+        self.model = self.model.to(self.device)
         self.model.eval()
         
-        # Create Grad-CAM visualizer
-        self.grad_cam = GradCAMVisualizer(self.model, target_layer="blocks.6")
-        
-        # Transforms
-        self.transforms = A.Compose([
-            A.Resize(IMAGE_SIZE, IMAGE_SIZE),
-            A.Normalize(
-                mean=[0.485, 0.456, 0.406],
-                std=[0.229, 0.224, 0.225],
-                always_apply=True
-            ),
-            ToTensorV2()
-        ])
-        
-        # Severity levels
-        self.severity_levels = ["Normal/Mild", "Moderate", "Severe"]
+        print(f"✓ Model loaded from {model_path}")
     
-    def predict_image(
-        self,
-        image_path: str
-    ) -> Dict[str, Dict[str, float]]:
+    def predict_image(self, image_path: str) -> dict:
         """
-        Predict on single image.
+        Predict class for single image.
         
         Args:
-            image_path: Path to image file
+            image_path: Path to image
             
         Returns:
-            Dictionary with predictions for each condition
+            Dict with predictions and probabilities
         """
-        # Load image
+        # Load and preprocess image
         image = cv2.imread(image_path)
         if image is None:
-            raise FileNotFoundError(f"Image not found: {image_path}")
+            raise ValueError(f"Failed to load image: {image_path}")
         
-        # Convert BGR to RGB
         image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        image = cv2.resize(image, (IMAGE_SIZE, IMAGE_SIZE))
+        image = image.astype(np.float32) / 255.0
         
-        # Apply transforms
-        augmented = self.transforms(image=image)
-        image_tensor = augmented["image"].unsqueeze(0).to(self.device)
+        # Normalize (ImageNet stats)
+        image[:, :, 0] = (image[:, :, 0] - 0.485) / 0.229
+        image[:, :, 1] = (image[:, :, 1] - 0.456) / 0.224
+        image[:, :, 2] = (image[:, :, 2] - 0.406) / 0.225
+        
+        # Convert to tensor
+        image = torch.from_numpy(image).permute(2, 0, 1).unsqueeze(0)
+        image = image.to(self.device)
         
         # Predict
         with torch.no_grad():
-            logits = self.model(image_tensor)
+            logits = self.model(image)
+            probs = torch.softmax(logits, dim=1)
+            pred_class = logits.argmax(dim=1).item()
+            pred_prob = probs[0, pred_class].item()
         
-        # Process results
-        results = {}
-        for cond_idx, cond_name in enumerate(SPINE_CONDITIONS):
-            logit = logits[cond_idx]
-            probs = torch.softmax(logit, dim=1)[0]
-            
-            predicted_class = probs.argmax().item()
-            predicted_severity = self.severity_levels[predicted_class]
-            confidence = probs[predicted_class].item()
-            
-            results[cond_name] = {
-                "predicted_severity": predicted_severity,
-                "confidence": float(confidence),
-                "probabilities": {
-                    severity: float(prob)
-                    for severity, prob in zip(self.severity_levels, probs.cpu().numpy())
-                }
-            }
+        # Decode prediction
+        condition_id = pred_class // 3
+        severity_id = pred_class % 3
         
-        return results
-    
-    def predict_with_explanations(
-        self,
-        image_path: str
-    ) -> Tuple[Dict, Dict[str, np.ndarray]]:
-        """
-        Predict with Grad-CAM explanations.
+        condition = SPINE_CONDITIONS[condition_id]
+        severity = SEVERITY_LEVELS[severity_id]
         
-        Args:
-            image_path: Path to image
-            
-        Returns:
-            Tuple of (predictions, grad_cams)
-        """
-        # Load and transform image
-        image = cv2.imread(image_path)
-        if image is None:
-            raise FileNotFoundError(f"Image not found: {image_path}")
-        
-        image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-        image_rgb = image.copy()
-        
-        # Apply transforms
-        augmented = self.transforms(image=image)
-        image_tensor = augmented["image"].unsqueeze(0).to(self.device)
-        
-        # Get predictions
-        with torch.no_grad():
-            logits = self.model(image_tensor)
-        
-        predictions = {}
-        grad_cams = {}
-        
-        for cond_idx, cond_name in enumerate(SPINE_CONDITIONS):
-            logit = logits[cond_idx]
-            probs = torch.softmax(logit, dim=1)[0]
-            
-            predicted_class = probs.argmax().item()
-            predicted_severity = self.severity_levels[predicted_class]
-            confidence = probs[predicted_class].item()
-            
-            predictions[cond_name] = {
-                "predicted_severity": predicted_severity,
-                "confidence": float(confidence),
-                "probabilities": {
-                    severity: float(prob)
-                    for severity, prob in zip(self.severity_levels, probs.cpu().numpy())
-                }
-            }
-            
-            # Generate Grad-CAM
-            try:
-                cam = self.grad_cam.generate_cam(image_tensor, cond_idx, predicted_class)
-                grad_cams[cond_name] = cam
-            except Exception as e:
-                print(f"⚠ Could not generate Grad-CAM for {cond_name}: {e}")
-        
-        return predictions, grad_cams
-    
-    def generate_report(
-        self,
-        image_path: str,
-        output_path: Optional[str] = None
-    ) -> str:
-        """
-        Generate text report for image.
-        
-        Args:
-            image_path: Path to image
-            output_path: Optional path to save report
-            
-        Returns:
-            Report as string
-        """
-        predictions = self.predict_image(image_path)
-        
-        report = f"""
-╔════════════════════════════════════════════════╗
-║     LUMBAR SPINE CLASSIFICATION REPORT         ║
-╚════════════════════════════════════════════════╝
-
-Image: {image_path}
-
-PREDICTIONS BY CONDITION:
-────────────────────────────────────────────────
-
-"""
-        
-        for cond_name, result in predictions.items():
-            report += f"\n📌 {cond_name}\n"
-            report += f"   Predicted Severity: {result['predicted_severity']}\n"
-            report += f"   Confidence: {result['confidence']:.1%}\n"
-            report += f"   Probabilities:\n"
-            for severity, prob in result["probabilities"].items():
-                bar_length = int(prob * 20)
-                bar = "█" * bar_length + "░" * (20 - bar_length)
-                report += f"      {severity:12} [{bar}] {prob:.1%}\n"
-        
-        report += "\n" + "="*48 + "\n"
-        
-        if output_path:
-            with open(output_path, "w") as f:
-                f.write(report)
-            print(f"✓ Report saved to {output_path}")
-        
-        return report
+        return {
+            "class_id": pred_class,
+            "condition": condition,
+            "severity": severity,
+            "confidence": pred_prob,
+            "probabilities": probs[0].cpu().numpy()
+        }
 
 
 def main():
-    """Main inference function."""
-    parser = argparse.ArgumentParser(description="Inference for lumbar spine classifier")
-    parser.add_argument("--image", type=str, required=True, help="Path to image file")
-    parser.add_argument("--model", type=str, default=BEST_MODEL_PATH, help="Path to model checkpoint")
-    parser.add_argument("--report", type=str, default=None, help="Save report to file")
-    parser.add_argument("--gradcam", action="store_true", help="Generate Grad-CAM visualizations")
-    
+    parser = argparse.ArgumentParser(description="Predict lumbar spine condition")
+    parser.add_argument("--image", type=str, required=True, help="Path to image")
+    parser.add_argument("--model", type=str, default=str(BEST_MODEL_PATH), help="Path to model")
     args = parser.parse_args()
     
-    set_seed(42)
+    # Setup
+    set_seed(RANDOM_SEED)
     device = get_device()
     
-    print("\n" + "="*60)
-    print("🧠 Lumbar Spine Classification - Inference")
-    print("="*60 + "\n")
+    print("="*60)
+    print("🧠 LUMBAR SPINE CLASSIFICATION - INFERENCE")
+    print("="*60)
     
-    # Create predictor
-    predictor = Predictor(model_path=args.model, device=device)
+    # Predict
+    predictor = Predictor(args.model, device)
+    result = predictor.predict_image(args.image)
     
-    # Generate report
-    report = predictor.generate_report(args.image, args.report)
-    print(report)
-    
-    # Generate Grad-CAM if requested
-    if args.gradcam:
-        print("\n🔍 Generating Grad-CAM visualizations...")
-        try:
-            predictions, grad_cams = predictor.predict_with_explanations(args.image)
-            print(f"✓ Generated {len(grad_cams)} Grad-CAM visualizations")
-        except Exception as e:
-            print(f"⚠ Could not generate Grad-CAM: {e}")
+    print(f"\n📋 Prediction Results:")
+    print(f"  Condition: {result['condition']}")
+    print(f"  Severity:  {result['severity']}")
+    print(f"  Confidence: {result['confidence']:.2%}")
+    print("="*60)
 
 
 if __name__ == "__main__":

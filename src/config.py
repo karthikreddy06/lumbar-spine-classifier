@@ -1,89 +1,95 @@
 """
-Configuration settings for the lumbar spine classification project.
+Configuration settings for lumbar spine classification.
+All constants defined here for easy modification.
 """
 
 from pathlib import Path
-from typing import Dict, List
+from typing import List
 
-# Project paths
+# ============================================================================
+# PROJECT PATHS
+# ============================================================================
 PROJECT_ROOT = Path(__file__).parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 OUTPUT_DIR = PROJECT_ROOT / "outputs"
-MODELS_DIR = OUTPUT_DIR / "models"
-LOGS_DIR = OUTPUT_DIR / "logs"
 
-# Create directories if they don't exist
-MODELS_DIR.mkdir(parents=True, exist_ok=True)
-LOGS_DIR.mkdir(parents=True, exist_ok=True)
+# Create directories
+DATA_DIR.mkdir(exist_ok=True)
+OUTPUT_DIR.mkdir(exist_ok=True)
 
-# Dataset configuration
-IMAGE_SIZE: int = 224
-BATCH_SIZE: int = 32
-NUM_WORKERS: int = 4
-PIN_MEMORY: bool = True
+# ============================================================================
+# DATASET & MODEL
+# ============================================================================
+# Classification task:
+# 5 spine conditions × 3 severity levels = 15 classes
 
-# Training configuration
-EPOCHS: int = 50
-LEARNING_RATE: float = 1e-3
-WEIGHT_DECAY: float = 1e-4
-PATIENCE: int = 10  # Early stopping patience
-
-# Model configuration
-MODEL_NAME: str = "efficientnet_b3"
-PRETRAINED: bool = True
-NUM_CLASSES_PER_CONDITION: int = 3  # Normal/Mild, Moderate, Severe
-
-# Multi-label classification targets
 SPINE_CONDITIONS: List[str] = [
     "Left Neural Foraminal Narrowing",
-    "Right Neural Foraminal Narrowing",
+    "Right Neural Foraminal Narrowing", 
     "Left Subarticular Stenosis",
     "Right Subarticular Stenosis",
     "Spinal Canal Stenosis"
 ]
 
-NUM_CONDITIONS: int = len(SPINE_CONDITIONS)
+SEVERITY_LEVELS: List[str] = [
+    "Normal/Mild",
+    "Moderate",
+    "Severe"
+]
 
-# Severity levels
-SEVERITY_LEVELS: List[str] = ["Normal/Mild", "Moderate", "Severe"]
+NUM_CONDITIONS = len(SPINE_CONDITIONS)  # 5
+NUM_SEVERITY_LEVELS = len(SEVERITY_LEVELS)  # 3
+NUM_CLASSES = NUM_CONDITIONS * NUM_SEVERITY_LEVELS  # 15
 
-# Optimization configuration
-OPTIMIZER: str = "adamw"
-SCHEDULER: str = "cosine"  # Options: "cosine", "step", "exponential"
-USE_MIXED_PRECISION: bool = True
+# ============================================================================
+# TRAINING PARAMETERS
+# ============================================================================
+BATCH_SIZE = 32
+LEARNING_RATE = 1e-3
+WEIGHT_DECAY = 1e-4
+EPOCHS = 50
+PATIENCE = 10  # Early stopping
 
-# Data augmentation configuration
-AUGMENTATION_CONFIG: Dict = {
-    "horizontal_flip_p": 0.5,
-    "vertical_flip_p": 0.3,
-    "rotation_limit": 15,
-    "brightness_contrast_p": 0.3,
-    "elastic_transform_p": 0.2,
-    "grid_distort_p": 0.2,
-}
+# ============================================================================
+# MODEL PARAMETERS
+# ============================================================================
+IMAGE_SIZE = 224
+MODEL_NAME = "efficientnet_b3"
+PRETRAINED = True
+DROPOUT_RATE = 0.3
 
-# Class weights for imbalanced data
-USE_CLASS_WEIGHTS: bool = True
+# ============================================================================
+# DATA PARAMETERS
+# ============================================================================
+VAL_SPLIT = 0.2  # 20% validation
+TEST_SPLIT = 0.1  # 10% test
+TRAIN_SPLIT = 1.0 - VAL_SPLIT - TEST_SPLIT  # 70% train
 
-# Device configuration
-DEVICE: str = "cuda"  # "cuda" or "cpu"
+NUM_WORKERS = 4
+PIN_MEMORY = True
 
-# Logging configuration
-LOG_INTERVAL: int = 10  # Log metrics every N batches
-SAVE_CHECKPOINT_INTERVAL: int = 5  # Save checkpoint every N epochs
+# ============================================================================
+# AUGMENTATION
+# ============================================================================
+USE_AUGMENTATION = True
 
-# Seed for reproducibility
-RANDOM_SEED: int = 42
+# ============================================================================
+# OPTIMIZATION
+# ============================================================================
+USE_MIXED_PRECISION = True
 
-# Validation split
-VAL_SPLIT: float = 0.2
-TEST_SPLIT: float = 0.1
+# ============================================================================
+# DEVICE
+# ============================================================================
+DEVICE = "cuda"  # "cuda" or "cpu", automatically detected
 
-# Grad-CAM layer to visualize
-GRADCAM_LAYER: str = "blocks.6"  # For EfficientNet
+# ============================================================================
+# RANDOM SEED
+# ============================================================================
+RANDOM_SEED = 42
 
-# Model checkpoint path
-BEST_MODEL_PATH: str = str(MODELS_DIR / "best_model.pt")
-LAST_MODEL_PATH: str = str(MODELS_DIR / "last_model.pt")
-SCALER_PATH: str = str(MODELS_DIR / "scaler.pt")
-CLASS_WEIGHTS_PATH: str = str(MODELS_DIR / "class_weights.pt")
+# ============================================================================
+# MODEL PATHS
+# ============================================================================
+BEST_MODEL_PATH = OUTPUT_DIR / "best_model.pth"
+LAST_MODEL_PATH = OUTPUT_DIR / "last_model.pth"
