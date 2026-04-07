@@ -1,0 +1,11 @@
+image_path,left_neural_foraminal_narrowing,right_neural_foraminal_narrowing,left_subarticular_stenosis,right_subarticular_stenosis,spinal_canal_stenosis
+patient_001/img_01.jpg,0,0,0,0,0
+patient_001/img_02.jpg,0,0,1,0,0
+patient_002/img_03.jpg,1,0,1,1,1
+patient_002/img_04.jpg,1,1,1,1,1
+patient_003/img_05.jpg,2,2,0,0,1
+patient_003/img_06.jpg,2,2,2,2,2
+patient_004/img_07.jpg,0,1,0,1,0
+patient_004/img_08.jpg,1,1,1,0,0
+patient_005/img_09.jpg,0,0,2,2,1
+patient_005/img_10.jpg,0,1,0,1,1

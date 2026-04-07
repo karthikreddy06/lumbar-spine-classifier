@@ -1,0 +1,126 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# PyInstaller
+*.manifest
+*.spec
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
+
+# Virtual environments
+venv/
+ENV/
+env/
+.venv
+venv3/
+.env
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+*.code-workspace
+
+# Project specific - Data and outputs
+data/**/*.jpg
+data/**/*.jpeg
+data/**/*.png
+data/**/*.dcm
+data/**/*.nii
+data/**/*.nii.gz
+data/labels.csv
+!data/sample_labels.csv
+!data/README.md
+
+outputs/models/**/*.pt
+outputs/models/**/*.pth
+outputs/models/**/*.onnx
+outputs/logs/**/*.json
+outputs/logs/**/*.png
+!outputs/.gitkeep
+
+# Model and checkpoint files
+*.pt
+*.pth
+*.pkl
+*.h5
+*.ckpt
+*.onnx
+
+# Logs
+*.log
+logs/
+runs/
+
+# Streamlit
+.streamlit/
+.streamlit_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+!notebooks/*.ipynb
+
+# OS specific
+.DS_Store
+Thumbs.db
+.AppleDouble
+.LSOverride
+
+# Editor specific
+*.sublime-project
+*.sublime-workspace
+
+# Python specific
+*.pyc
+.Python
+pip-log.txt
+pip-delete-this-directory.txt
+.tox/
+.coverage
+.pytest_cache/
+
+# Misc
+.env
+.env.local
+.env.*.local
+secrets.json
